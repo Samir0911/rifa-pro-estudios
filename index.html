@@ -8,10 +8,10 @@
     :root { --primary: #1e3a8a; --primary-dark: #172554; --bg: #f1f5f9; --card: #ffffff; }
     * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
     body { margin: 0; background: var(--bg); color: #0f172a; padding-bottom: 90px; }
-    header { background: var(--primary); color: white; padding: 16px; text-align: center; position: sticky; top: 0; z-index: 10; }
+    header { background: var(--primary); color: white; padding: 14px 16px; text-align: center; position: sticky; top: 0; z-index: 10; }
     header h1 { margin: 0; font-size: 1.25rem; }
-    .stats { font-size: 0.85rem; opacity: 0.92; margin-top: 4px; }
-    .tabs { display: flex; background: white; border-bottom: 1px solid #cbd5e1; position: sticky; top: 70px; z-index: 9; }
+    .stats { font-size: 0.85rem; opacity: 0.95; margin-top: 6px; line-height: 1.45; }
+    .tabs { display: flex; background: white; border-bottom: 1px solid #cbd5e1; position: sticky; top: 92px; z-index: 9; }
     .tab { flex: 1; padding: 12px; text-align: center; font-weight: 600; cursor: pointer; border-bottom: 3px solid transparent; }
     .tab.active { color: var(--primary); border-bottom-color: var(--primary); }
     .container { max-width: 800px; margin: 0 auto; padding: 14px; }
@@ -125,7 +125,7 @@
 
 <script type="module">
   import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
-  import { getFirestore, collection, addDoc, deleteDoc, doc, setDoc, updateDoc, onSnapshot, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+  import { getFirestore, collection, addDoc, deleteDoc, doc, updateDoc, onSnapshot, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
   const firebaseConfig = {
     apiKey: "AIzaSyBFkgXv7DybXKJN8ZO29kbqdIP4fiZzRDw",
@@ -140,13 +140,6 @@
   const db = getFirestore(app);
   const salesRef = collection(db, "ventas");
 
-  const PRESOLD_SALES = [
-    { id: "pre-1", comprador: "hector estilo", telefono: "3125618223", vendedor: "Samir", pagado: false, nota: "", numeros: ["002", "022", "229", "622", "922"], fija: true },
-    { id: "pre-2", comprador: "brayan estilo", telefono: "3144271059", vendedor: "Samir", pagado: true, nota: "", numeros: ["000", "112", "219", "373", "570"], fija: true },
-    { id: "pre-3", comprador: "johan uni", telefono: "3132837207", vendedor: "Samir", pagado: false, nota: "", numeros: ["585", "607", "704", "773", "994"], fija: true },
-    { id: "pre-4", comprador: "mateo", telefono: "3105627797", vendedor: "Samir", pagado: false, nota: "Paga en enero", numeros: ["090", "119", "393", "464", "481", "547", "554", "758", "791", "923"], fija: true }
-  ];
-
   const ALL_NUMS = Array.from({ length: 1000 }, (_, i) => String(i).padStart(3, "0"));
   const PACK_SIZE = 3;
   let sales = [];
@@ -157,22 +150,11 @@
   let currentCardText = "";
 
   onSnapshot(salesRef, (snapshot) => {
-    const firestoreMap = {};
-    snapshot.forEach((d) => {
-      firestoreMap[d.id] = { id: d.id, ...d.data() };
-    });
-
-    sales = PRESOLD_SALES.map((p) =>
-      firestoreMap[p.id] ? { ...p, ...firestoreMap[p.id], fija: true } : p
-    );
-    Object.values(firestoreMap).forEach((d) => {
-      if (!PRESOLD_SALES.some((p) => p.id === d.id)) {
-        sales.push(d);
-      }
-    });
-
+    sales = [];
     soldMap = {};
-    sales.forEach((data) => {
+    snapshot.forEach((d) => {
+      const data = { id: d.id, ...d.data() };
+      sales.push(data);
       (data.numeros || []).forEach((n) => { soldMap[n] = data; });
     });
     selected.forEach((n) => { if (soldMap[n]) selected.delete(n); });
@@ -185,9 +167,11 @@
   function updateStats() {
     const soldCount = Object.keys(soldMap).length;
     const availCount = 1000 - soldCount;
+    const packsSold = sales.reduce((acc, s) => acc + (s.paquetes || 1), 0);
     const packsLeft = Math.floor(availCount / PACK_SIZE);
-    document.getElementById("stats").textContent =
-      `Disponibles: ${availCount} (${packsLeft} paquetes de 3) | Vendidas: ${soldCount}`;
+    document.getElementById("stats").innerHTML =
+      `🎟️ Boletas: <strong>${availCount}</strong> disponibles · <strong>${soldCount}</strong> vendidas<br>` +
+      `📦 Paquetes: <strong>${packsSold}</strong> vendidos · <strong>${packsLeft}</strong> restantes`;
   }
 
   window.renderAvailable = function () {
@@ -212,7 +196,6 @@
     const available = ALL_NUMS.filter((n) => !soldMap[n]);
     if (available.length === 0) return alert("No quedan boletas disponibles para exportar.");
 
-    // Se usa ="001" para que Excel y Google Sheets mantengan los ceros a la izquierda
     const csvContent = "\uFEFFBoletas Disponibles\n" + available.map((n) => `="${n}"`).join("\n");
     const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
     const a = document.createElement("a");
@@ -294,21 +277,7 @@
   window.togglePayment = async function (id) {
     const s = sales.find((item) => item.id === id);
     if (!s) return;
-    const nuevoEstado = !s.pagado;
-
-    if (s.fija) {
-      await setDoc(doc(db, "ventas", s.id), {
-        comprador: s.comprador,
-        telefono: s.telefono,
-        vendedor: s.vendedor,
-        numeros: s.numeros,
-        nota: s.nota || "",
-        pagado: nuevoEstado,
-        fija: true
-      });
-    } else {
-      await updateDoc(doc(db, "ventas", s.id), { pagado: nuevoEstado });
-    }
+    await updateDoc(doc(db, "ventas", s.id), { pagado: !s.pagado });
   };
 
   function buildMessage(s) {
@@ -334,9 +303,6 @@
       const waLink = `https://wa.me/57${phoneClean}?text=${msg}`;
       const textoEstado = s.pagado ? "Pagó" : (s.nota ? `Debe (${s.nota})` : "Debe");
       const estadoTag = `<span class="tag-estado ${s.pagado ? "tag-pago" : ""}">${textoEstado}</span>`;
-      const btnAnular = s.fija
-        ? `<small style="color:#64748b;">Registro inicial</small>`
-        : `<button class="btn-danger" onclick="deleteSale('${s.id}', '${s.comprador}')">Anular</button>`;
 
       return `
         <div class="sale-card">
@@ -345,7 +311,7 @@
               <strong>${s.comprador}</strong>${estadoTag}<br/>
               <small>📞 ${s.telefono} | 👤 Vendedor: ${s.vendedor}</small>
             </div>
-            ${btnAnular}
+            <button class="btn-danger" onclick="deleteSale('${s.id}', '${s.comprador}')">Anular</button>
           </div>
           <div class="badges">${s.numeros.map(n => `<span class="badge">${n}</span>`).join("")}</div>
           <div class="actions">
