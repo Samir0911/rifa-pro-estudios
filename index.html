@@ -31,9 +31,11 @@
     .floating-bar { position: fixed; bottom: 0; left: 0; right: 0; background: #0f172a; color: white; padding: 12px 16px; display: none; justify-content: space-between; align-items: center; z-index: 20; }
     .floating-bar.show { display: flex; }
     .sale-card { background: white; padding: 14px; border-radius: 10px; margin-bottom: 10px; box-shadow: 0 1px 3px rgba(0,0,0,0.08); border: 1px solid #e2e8f0; }
-    .sale-header { display: flex; justify-content: space-between; align-items: start; margin-bottom: 8px; }
+    .sale-header { display: flex; justify-content: space-between; align-items: start; margin-bottom: 8px; gap: 8px; }
     .badges { display: flex; gap: 6px; flex-wrap: wrap; margin: 8px 0 12px; }
     .badge { background: #dbeafe; color: #1e3a8a; padding: 4px 9px; border-radius: 6px; font-weight: 700; font-size: 0.85rem; border: 1px solid #bfdbfe; }
+    .tag-estado { display: inline-block; font-size: 0.75rem; font-weight: 600; padding: 2px 8px; border-radius: 99px; margin-left: 6px; background: #fef3c7; color: #92400e; }
+    .tag-pago { background: #dcfce7; color: #166534; }
     .actions { display: flex; gap: 8px; flex-wrap: wrap; }
     .modal { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.55); z-index: 30; align-items: center; justify-content: center; padding: 16px; }
     .modal.show { display: flex; }
@@ -58,7 +60,7 @@
 <div class="container" id="view-disp">
   <div class="controls">
     <input type="text" id="search-num" placeholder="Buscar número (ej. 045)..." oninput="renderAvailable()" />
-    <button class="btn-secondary" onclick="pickRandom5()">🎲 5 al azar</button>
+    <button class="btn-secondary" onclick="pickRandom3()">🎲 3 al azar</button>
   </div>
   <div id="search-alert" class="alert"></div>
   <div class="grid" id="grid"></div>
@@ -75,7 +77,7 @@
 <!-- BARRA INFERIOR DE SELECCIÓN -->
 <div class="floating-bar" id="floating-bar">
   <div>
-    <strong id="sel-count">0/5</strong> seleccionados: <span id="sel-preview"></span>
+    <strong id="sel-count">0/3</strong> seleccionados: <span id="sel-preview"></span>
   </div>
   <div style="display:flex; gap:6px;">
     <button class="btn-secondary" onclick="clearSelection()">Limpiar</button>
@@ -86,7 +88,7 @@
 <!-- MODAL REGISTRO DE VENTA -->
 <div class="modal" id="modal">
   <div class="modal-content">
-    <h3 style="margin:0;">Registrar Venta (5 boletas)</h3>
+    <h3 style="margin:0;">Registrar Venta (3 boletas)</h3>
     <div class="badges" id="modal-nums"></div>
     <input type="text" id="buyer-name" placeholder="Nombre del comprador *" />
     <input type="tel" id="buyer-phone" placeholder="WhatsApp / Teléfono (ej. 3001234567) *" />
@@ -111,7 +113,7 @@
   </div>
 </div>
 
-<canvas id="ticket-canvas" width="900" height="1150" class="hidden"></canvas>
+<canvas id="ticket-canvas" width="900" height="1220" class="hidden"></canvas>
 
 <script type="module">
   import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
@@ -130,7 +132,16 @@
   const db = getFirestore(app);
   const salesRef = collection(db, "ventas");
 
+  // Ventas iniciales de 5 boletas ya registradas (se descartan automáticamente de disponibles)
+  const PRESOLD_SALES = [
+    { id: "pre-1", comprador: "hector estilo", telefono: "3125618223", vendedor: "Samir", estado: "Pendiente", numeros: ["002", "022", "229", "622", "922"], fija: true },
+    { id: "pre-2", comprador: "brayan estilo", telefono: "3144271059", vendedor: "Samir", estado: "Pagó", numeros: ["000", "112", "219", "373", "570"], fija: true },
+    { id: "pre-3", comprador: "johan uni", telefono: "3132837207", vendedor: "Samir", estado: "Pendiente", numeros: ["585", "607", "704", "773", "994"], fija: true },
+    { id: "pre-4", comprador: "mateo", telefono: "3105627797", vendedor: "Samir", estado: "Paga en enero", numeros: ["090", "119", "393", "464", "481", "547", "554", "758", "791", "923"], fija: true }
+  ];
+
   const ALL_NUMS = Array.from({ length: 1000 }, (_, i) => String(i).padStart(3, "0"));
+  const PACK_SIZE = 3;
   let sales = [];
   let soldMap = {};
   let selected = new Set();
@@ -139,11 +150,12 @@
   let currentCardText = "";
 
   onSnapshot(salesRef, (snapshot) => {
-    sales = [];
+    sales = [...PRESOLD_SALES];
     soldMap = {};
     snapshot.forEach((d) => {
-      const data = { id: d.id, ...d.data() };
-      sales.push(data);
+      sales.push({ id: d.id, ...d.data() });
+    });
+    sales.forEach((data) => {
       (data.numeros || []).forEach((n) => { soldMap[n] = data; });
     });
     selected.forEach((n) => { if (soldMap[n]) selected.delete(n); });
@@ -156,8 +168,9 @@
   function updateStats() {
     const soldCount = Object.keys(soldMap).length;
     const availCount = 1000 - soldCount;
+    const packsLeft = Math.floor(availCount / PACK_SIZE);
     document.getElementById("stats").textContent =
-      `Disponibles: ${availCount} | Vendidas: ${soldCount} (${sales.length}/200 paquetes)`;
+      `Disponibles: ${availCount} (${packsLeft} paquetes de 3) | Vendidas: ${soldCount}`;
   }
 
   window.renderAvailable = function () {
@@ -182,18 +195,18 @@
     if (selected.has(n)) {
       selected.delete(n);
     } else {
-      if (selected.size >= 5) return alert("Cada paquete lleva exactamente 5 boletas.");
+      if (selected.size >= PACK_SIZE) return alert(`Cada paquete lleva exactamente ${PACK_SIZE} boletas.`);
       selected.add(n);
     }
     renderAvailable();
     updateBar();
   };
 
-  window.pickRandom5 = function () {
+  window.pickRandom3 = function () {
     selected.clear();
     const available = ALL_NUMS.filter((n) => !soldMap[n]);
-    if (available.length < 5) return alert("Quedan menos de 5 boletas disponibles.");
-    for (let i = 0; i < 5; i++) {
+    if (available.length < PACK_SIZE) return alert(`Quedan menos de ${PACK_SIZE} boletas disponibles.`);
+    for (let i = 0; i < PACK_SIZE; i++) {
       const idx = Math.floor(Math.random() * available.length);
       selected.add(available.splice(idx, 1)[0]);
     }
@@ -210,9 +223,9 @@
   function updateBar() {
     const bar = document.getElementById("floating-bar");
     const arr = Array.from(selected).sort();
-    document.getElementById("sel-count").textContent = `${arr.length}/5`;
+    document.getElementById("sel-count").textContent = `${arr.length}/${PACK_SIZE}`;
     document.getElementById("sel-preview").textContent = arr.join(", ");
-    document.getElementById("btn-open-modal").disabled = arr.length !== 5;
+    document.getElementById("btn-open-modal").disabled = arr.length !== PACK_SIZE;
     bar.classList.toggle("show", arr.length > 0);
   }
 
@@ -247,7 +260,8 @@
   };
 
   function buildMessage(s) {
-    return `¡Hola ${s.comprador}! 🎓✨\n\nMuchas gracias por tu compra. Con tu apoyo me ayudas muchísimo a completar los estudios de mi carrera.\n\n🎟️ *Tus 5 números son:* ${s.numeros.join(" - ")}\n📅 *Fecha del sorteo:* Sábado 6 de febrero de 2027\n🎱 *Juega con:* Lotería de Boyacá (los últimos 3 números)\n\nTe lo agradezco de todo corazón. ¡Que tengas mucha suerte! 🍀🙌`;
+    const cant = (s.numeros || []).length;
+    return `¡Hola ${s.comprador}! 🎓✨\n\nMuchas gracias por tu compra. Con tu apoyo me ayudas muchísimo a completar los estudios de mi carrera.\n\n🎟️ *Tus ${cant} números son:* ${s.numeros.join(" - ")}\n📅 *Fecha del sorteo:* Sábado 6 de febrero de 2027\n🎱 *Juega con:* Lotería de Boyacá (los últimos 3 números)\n\nTe lo agradezco de todo corazón. ¡Que tengas mucha suerte! 🍀🙌`;
   }
 
   window.renderSales = function () {
@@ -264,14 +278,21 @@
       const msg = encodeURIComponent(buildMessage(s));
       const phoneClean = s.telefono.replace(/\D/g, "");
       const waLink = `https://wa.me/57${phoneClean}?text=${msg}`;
+      const estadoTag = s.estado
+        ? `<span class="tag-estado ${s.estado === "Pagó" ? "tag-pago" : ""}">${s.estado}</span>`
+        : "";
+      const btnAnular = s.fija
+        ? `<small style="color:#64748b;">Registro inicial</small>`
+        : `<button class="btn-danger" onclick="deleteSale('${s.id}', '${s.comprador}')">Anular</button>`;
+
       return `
         <div class="sale-card">
           <div class="sale-header">
             <div>
-              <strong>${s.comprador}</strong><br/>
+              <strong>${s.comprador}</strong>${estadoTag}<br/>
               <small>📞 ${s.telefono} | 👤 Vendedor: ${s.vendedor}</small>
             </div>
-            <button class="btn-danger" onclick="deleteSale('${s.id}', '${s.comprador}')">Anular</button>
+            ${btnAnular}
           </div>
           <div class="badges">${s.numeros.map(n => `<span class="badge">${n}</span>`).join("")}</div>
           <div class="actions">
@@ -289,7 +310,13 @@
     const s = sales.find((item) => item.id === id);
     if (!s) return;
 
+    const nums = s.numeros || [];
+    const rows = [];
+    for (let i = 0; i < nums.length; i += 5) rows.push(nums.slice(i, i + 5));
+    const extraHeight = rows.length > 1 ? 110 : 0;
+
     const canvas = document.getElementById("ticket-canvas");
+    canvas.height = 1150 + extraHeight;
     const ctx = canvas.getContext("2d");
     const W = canvas.width;
     const H = canvas.height;
@@ -331,43 +358,45 @@
     // Título números
     ctx.fillStyle = "#475569";
     ctx.font = "600 25px system-ui, sans-serif";
-    ctx.fillText("TUS 5 NÚMEROS DE LA SUERTE", W / 2, 445);
+    ctx.fillText(`TUS ${nums.length} NÚMEROS DE LA SUERTE`, W / 2, 445);
 
-    // 5 cajas con los números
-    const nums = s.numeros || [];
+    // Cajas con los números (en filas de hasta 5)
     const boxW = 130;
     const gap = 18;
-    const totalW = nums.length * boxW + (nums.length - 1) * gap;
-    let startX = (W - totalW) / 2;
+    rows.forEach((row, rIdx) => {
+      const totalW = row.length * boxW + (row.length - 1) * gap;
+      let startX = (W - totalW) / 2;
+      const boxY = 478 + rIdx * 112;
+      row.forEach((n) => {
+        ctx.fillStyle = "#1e3a8a";
+        ctx.beginPath();
+        ctx.roundRect(startX, boxY, boxW, 95, 14);
+        ctx.fill();
 
-    nums.forEach((n) => {
-      ctx.fillStyle = "#1e3a8a";
-      ctx.beginPath();
-      ctx.roundRect(startX, 478, boxW, 95, 14);
-      ctx.fill();
-
-      ctx.fillStyle = "#ffffff";
-      ctx.font = "bold 44px system-ui, sans-serif";
-      ctx.fillText(n, startX + boxW / 2, 541);
-      startX += boxW + gap;
+        ctx.fillStyle = "#ffffff";
+        ctx.font = "bold 44px system-ui, sans-serif";
+        ctx.fillText(n, startX + boxW / 2, boxY + 63);
+        startX += boxW + gap;
+      });
     });
 
     // Recuadro datos del sorteo
+    const infoY = 610 + extraHeight;
     ctx.fillStyle = "#eff6ff";
     ctx.strokeStyle = "#bfdbfe";
     ctx.lineWidth = 2;
     ctx.beginPath();
-    ctx.roundRect(95, 610, W - 190, 105, 14);
+    ctx.roundRect(95, infoY, W - 190, 105, 14);
     ctx.fill();
     ctx.stroke();
 
     ctx.fillStyle = "#1e3a8a";
     ctx.font = "bold 27px system-ui, sans-serif";
-    ctx.fillText("📅 Juega el sábado 6 de febrero de 2027", W / 2, 654);
+    ctx.fillText("📅 Juega el sábado 6 de febrero de 2027", W / 2, infoY + 44);
 
     ctx.fillStyle = "#334155";
     ctx.font = "600 24px system-ui, sans-serif";
-    ctx.fillText("Lotería de Boyacá (con los últimos 3 números)", W / 2, 694);
+    ctx.fillText("Lotería de Boyacá (con los últimos 3 números)", W / 2, infoY + 84);
 
     // Carta de agradecimiento
     ctx.fillStyle = "#334155";
@@ -380,7 +409,7 @@
       "Te lo agradezco de todo corazón.",
       "¡Que tengas mucha suerte!"
     ];
-    let y = 785;
+    let y = 785 + extraHeight;
     lines.forEach((line) => {
       ctx.fillText(line, W / 2, y);
       y += 44;
@@ -389,7 +418,7 @@
     // Pie de página
     ctx.fillStyle = "#64748b";
     ctx.font = "500 22px system-ui, sans-serif";
-    ctx.fillText(`Vendedor: ${s.vendedor}`, W / 2, 1075);
+    ctx.fillText(`Vendedor: ${s.vendedor}`, W / 2, H - 75);
 
     currentCardFilename = `boleta-${s.comprador.replace(/\s+/g, "-").toLowerCase()}.png`;
     currentCardText = buildMessage(s);
@@ -425,7 +454,7 @@
   };
 
   window.deleteSale = async function (id, name) {
-    if (confirm(`¿Anular la venta de ${name} y devolver sus 5 números a disponibles?`)) {
+    if (confirm(`¿Anular la venta de ${name} y devolver sus números a disponibles?`)) {
       await deleteDoc(doc(db, "ventas", id));
     }
   };
