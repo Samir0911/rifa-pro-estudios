@@ -247,7 +247,7 @@
   };
 
   function buildMessage(s) {
-    return `¡Hola ${s.comprador}! 🎓✨\n\nMuchas gracias por tu compra. Con tu apoyo me ayudas muchísimo a completar los estudios de mi carrera.\n\n🎟️ *Tus 5 números son:* ${s.numeros.join(" - ")}\n📅 *Fecha del sorteo:* 23 de enero de 2027\n🎱 *Juega con:* Lotería de Boyacá (los 3 primeros números)\n\nTe lo agradezco de todo corazón. ¡Que tengas mucha suerte! 🍀🙌`;
+    return `¡Hola ${s.comprador}! 🎓✨\n\nMuchas gracias por tu compra. Con tu apoyo me ayudas muchísimo a completar los estudios de mi carrera.\n\n🎟️ *Tus 5 números son:* ${s.numeros.join(" - ")}\n📅 *Fecha del sorteo:* Sábado 6 de febrero de 2027\n🎱 *Juega con:* Lotería de Boyacá (los últimos 3 números)\n\nTe lo agradezco de todo corazón. ¡Que tengas mucha suerte! 🍀🙌`;
   }
 
   window.renderSales = function () {
@@ -363,11 +363,11 @@
 
     ctx.fillStyle = "#1e3a8a";
     ctx.font = "bold 27px system-ui, sans-serif";
-    ctx.fillText("📅 Juega el 23 de enero de 2027", W / 2, 654);
+    ctx.fillText("📅 Juega el sábado 6 de febrero de 2027", W / 2, 654);
 
     ctx.fillStyle = "#334155";
     ctx.font = "600 24px system-ui, sans-serif";
-    ctx.fillText("Lotería de Boyacá (con los 3 primeros números)", W / 2, 694);
+    ctx.fillText("Lotería de Boyacá (con los últimos 3 números)", W / 2, 694);
 
     // Carta de agradecimiento
     ctx.fillStyle = "#334155";
