@@ -1,0 +1,441 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Rifa Pro-Estudios</title>
+  <style>
+    :root { --primary: #1e3a8a; --primary-dark: #172554; --bg: #f1f5f9; --card: #ffffff; }
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
+    body { margin: 0; background: var(--bg); color: #0f172a; padding-bottom: 90px; }
+    header { background: var(--primary); color: white; padding: 16px; text-align: center; position: sticky; top: 0; z-index: 10; }
+    header h1 { margin: 0; font-size: 1.25rem; }
+    .stats { font-size: 0.85rem; opacity: 0.92; margin-top: 4px; }
+    .tabs { display: flex; background: white; border-bottom: 1px solid #cbd5e1; position: sticky; top: 70px; z-index: 9; }
+    .tab { flex: 1; padding: 12px; text-align: center; font-weight: 600; cursor: pointer; border-bottom: 3px solid transparent; }
+    .tab.active { color: var(--primary); border-bottom-color: var(--primary); }
+    .container { max-width: 800px; margin: 0 auto; padding: 14px; }
+    .controls { display: flex; gap: 8px; margin-bottom: 12px; flex-wrap: wrap; }
+    input[type="text"], input[type="tel"] { flex: 1; padding: 10px; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 1rem; min-width: 150px; }
+    button { padding: 10px 14px; border: none; border-radius: 8px; font-weight: 600; cursor: pointer; font-size: 0.9rem; }
+    .btn-primary { background: var(--primary); color: white; }
+    .btn-secondary { background: #e2e8f0; color: #0f172a; }
+    .btn-wa { background: #25d366; color: white; }
+    .btn-img { background: #0f172a; color: white; }
+    .btn-danger { background: #ef4444; color: white; font-size: 0.8rem; padding: 6px 10px; }
+    .alert { padding: 10px; border-radius: 8px; margin-bottom: 12px; font-size: 0.9rem; display: none; }
+    .alert-sold { background: #fee2e2; color: #991b1b; display: block; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(58px, 1fr)); gap: 6px; }
+    .num { background: white; border: 1px solid #cbd5e1; border-radius: 8px; padding: 10px 0; text-align: center; font-weight: 600; cursor: pointer; user-select: none; }
+    .num.selected { background: var(--primary); color: white; border-color: var(--primary); }
+    .floating-bar { position: fixed; bottom: 0; left: 0; right: 0; background: #0f172a; color: white; padding: 12px 16px; display: none; justify-content: space-between; align-items: center; z-index: 20; }
+    .floating-bar.show { display: flex; }
+    .sale-card { background: white; padding: 14px; border-radius: 10px; margin-bottom: 10px; box-shadow: 0 1px 3px rgba(0,0,0,0.08); border: 1px solid #e2e8f0; }
+    .sale-header { display: flex; justify-content: space-between; align-items: start; margin-bottom: 8px; }
+    .badges { display: flex; gap: 6px; flex-wrap: wrap; margin: 8px 0 12px; }
+    .badge { background: #dbeafe; color: #1e3a8a; padding: 4px 9px; border-radius: 6px; font-weight: 700; font-size: 0.85rem; border: 1px solid #bfdbfe; }
+    .actions { display: flex; gap: 8px; flex-wrap: wrap; }
+    .modal { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.55); z-index: 30; align-items: center; justify-content: center; padding: 16px; }
+    .modal.show { display: flex; }
+    .modal-content { background: white; padding: 20px; border-radius: 12px; width: 100%; max-width: 420px; display: flex; flex-direction: column; gap: 10px; max-height: 92vh; overflow-y: auto; }
+    .preview-img { width: 100%; border-radius: 8px; border: 1px solid #cbd5e1; }
+    .hidden { display: none; }
+  </style>
+</head>
+<body>
+
+<header>
+  <h1>🎓 Rifa Pro-Estudios</h1>
+  <div class="stats" id="stats">Cargando datos en tiempo real...</div>
+</header>
+
+<div class="tabs">
+  <div class="tab active" id="tab-disp" onclick="switchTab('disp')">Disponibles</div>
+  <div class="tab" id="tab-vend" onclick="switchTab('vend')">Vendidas</div>
+</div>
+
+<!-- PESTAÑA DISPONIBLES -->
+<div class="container" id="view-disp">
+  <div class="controls">
+    <input type="text" id="search-num" placeholder="Buscar número (ej. 045)..." oninput="renderAvailable()" />
+    <button class="btn-secondary" onclick="pickRandom5()">🎲 5 al azar</button>
+  </div>
+  <div id="search-alert" class="alert"></div>
+  <div class="grid" id="grid"></div>
+</div>
+
+<!-- PESTAÑA VENDIDAS -->
+<div class="container hidden" id="view-vend">
+  <div class="controls">
+    <input type="text" id="search-sale" placeholder="Buscar comprador, teléfono o número..." oninput="renderSales()" />
+  </div>
+  <div id="sales-list"></div>
+</div>
+
+<!-- BARRA INFERIOR DE SELECCIÓN -->
+<div class="floating-bar" id="floating-bar">
+  <div>
+    <strong id="sel-count">0/5</strong> seleccionados: <span id="sel-preview"></span>
+  </div>
+  <div style="display:flex; gap:6px;">
+    <button class="btn-secondary" onclick="clearSelection()">Limpiar</button>
+    <button class="btn-primary" id="btn-open-modal" onclick="openModal()" disabled>Vender</button>
+  </div>
+</div>
+
+<!-- MODAL REGISTRO DE VENTA -->
+<div class="modal" id="modal">
+  <div class="modal-content">
+    <h3 style="margin:0;">Registrar Venta (5 boletas)</h3>
+    <div class="badges" id="modal-nums"></div>
+    <input type="text" id="buyer-name" placeholder="Nombre del comprador *" />
+    <input type="tel" id="buyer-phone" placeholder="WhatsApp / Teléfono (ej. 3001234567) *" />
+    <input type="text" id="seller-name" placeholder="Nombre del vendedor *" />
+    <div style="display:flex; gap:8px; justify-content:flex-end; margin-top:6px;">
+      <button class="btn-secondary" onclick="closeModal()">Cancelar</button>
+      <button class="btn-primary" id="btn-save" onclick="saveSale()">Guardar Venta</button>
+    </div>
+  </div>
+</div>
+
+<!-- MODAL TARJETA IMAGEN -->
+<div class="modal" id="card-modal">
+  <div class="modal-content">
+    <h3 style="margin:0;">Tarjeta de Agradecimiento</h3>
+    <img id="card-preview" class="preview-img" alt="Tarjeta de agradecimiento" />
+    <div style="display:flex; gap:8px; flex-wrap:wrap; justify-content:flex-end;">
+      <button class="btn-secondary" onclick="closeCardModal()">Cerrar</button>
+      <button class="btn-primary" onclick="downloadCard()">⬇️ Descargar</button>
+      <button class="btn-wa" id="btn-share-card" onclick="shareCard()">📤 Compartir</button>
+    </div>
+  </div>
+</div>
+
+<canvas id="ticket-canvas" width="900" height="1150" class="hidden"></canvas>
+
+<script type="module">
+  import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+  import { getFirestore, collection, addDoc, deleteDoc, doc, onSnapshot, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+
+  const firebaseConfig = {
+    apiKey: "AIzaSyBFkgXv7DybXKJN8ZO29kbqdIP4fiZzRDw",
+    authDomain: "rifa1000boda.firebaseapp.com",
+    projectId: "rifa1000boda",
+    storageBucket: "rifa1000boda.firebasestorage.app",
+    messagingSenderId: "21304362441",
+    appId: "1:21304362441:web:2442716b19da1a160c5418"
+  };
+
+  const app = initializeApp(firebaseConfig);
+  const db = getFirestore(app);
+  const salesRef = collection(db, "ventas");
+
+  const ALL_NUMS = Array.from({ length: 1000 }, (_, i) => String(i).padStart(3, "0"));
+  let sales = [];
+  let soldMap = {};
+  let selected = new Set();
+  let currentCardBlob = null;
+  let currentCardFilename = "boleta-estudios.png";
+  let currentCardText = "";
+
+  onSnapshot(salesRef, (snapshot) => {
+    sales = [];
+    soldMap = {};
+    snapshot.forEach((d) => {
+      const data = { id: d.id, ...d.data() };
+      sales.push(data);
+      (data.numeros || []).forEach((n) => { soldMap[n] = data; });
+    });
+    selected.forEach((n) => { if (soldMap[n]) selected.delete(n); });
+    updateStats();
+    renderAvailable();
+    renderSales();
+    updateBar();
+  });
+
+  function updateStats() {
+    const soldCount = Object.keys(soldMap).length;
+    const availCount = 1000 - soldCount;
+    document.getElementById("stats").textContent =
+      `Disponibles: ${availCount} | Vendidas: ${soldCount} (${sales.length}/200 paquetes)`;
+  }
+
+  window.renderAvailable = function () {
+    const q = document.getElementById("search-num").value.trim();
+    const grid = document.getElementById("grid");
+    const alertBox = document.getElementById("search-alert");
+    alertBox.className = "alert";
+    alertBox.textContent = "";
+
+    if (q.length === 3 && soldMap[q]) {
+      alertBox.className = "alert alert-sold";
+      alertBox.textContent = `El número ${q} ya fue vendido a ${soldMap[q].comprador} (Vendedor: ${soldMap[q].vendedor}).`;
+    }
+
+    const available = ALL_NUMS.filter((n) => !soldMap[n] && (!q || n.includes(q)));
+    grid.innerHTML = available.map((n) => `
+      <div class="num ${selected.has(n) ? "selected" : ""}" onclick="toggleNum('${n}')">${n}</div>
+    `).join("");
+  };
+
+  window.toggleNum = function (n) {
+    if (selected.has(n)) {
+      selected.delete(n);
+    } else {
+      if (selected.size >= 5) return alert("Cada paquete lleva exactamente 5 boletas.");
+      selected.add(n);
+    }
+    renderAvailable();
+    updateBar();
+  };
+
+  window.pickRandom5 = function () {
+    selected.clear();
+    const available = ALL_NUMS.filter((n) => !soldMap[n]);
+    if (available.length < 5) return alert("Quedan menos de 5 boletas disponibles.");
+    for (let i = 0; i < 5; i++) {
+      const idx = Math.floor(Math.random() * available.length);
+      selected.add(available.splice(idx, 1)[0]);
+    }
+    renderAvailable();
+    updateBar();
+  };
+
+  window.clearSelection = function () {
+    selected.clear();
+    renderAvailable();
+    updateBar();
+  };
+
+  function updateBar() {
+    const bar = document.getElementById("floating-bar");
+    const arr = Array.from(selected).sort();
+    document.getElementById("sel-count").textContent = `${arr.length}/5`;
+    document.getElementById("sel-preview").textContent = arr.join(", ");
+    document.getElementById("btn-open-modal").disabled = arr.length !== 5;
+    bar.classList.toggle("show", arr.length > 0);
+  }
+
+  window.openModal = function () {
+    const arr = Array.from(selected).sort();
+    document.getElementById("modal-nums").innerHTML = arr.map(n => `<span class="badge">${n}</span>`).join("");
+    document.getElementById("modal").classList.add("show");
+  };
+
+  window.closeModal = function () {
+    document.getElementById("modal").classList.remove("show");
+  };
+
+  window.saveSale = async function () {
+    const comprador = document.getElementById("buyer-name").value.trim();
+    const telefono = document.getElementById("buyer-phone").value.trim();
+    const vendedor = document.getElementById("seller-name").value.trim();
+    const numeros = Array.from(selected).sort();
+
+    if (!comprador || !telefono || !vendedor) return alert("Completa todos los campos.");
+    if (numeros.some((n) => soldMap[n])) return alert("Uno de esos números acaba de ser vendido por otro vendedor.");
+
+    document.getElementById("btn-save").disabled = true;
+    await addDoc(salesRef, { comprador, telefono, vendedor, numeros, fecha: serverTimestamp() });
+    document.getElementById("btn-save").disabled = false;
+
+    document.getElementById("buyer-name").value = "";
+    document.getElementById("buyer-phone").value = "";
+    selected.clear();
+    closeModal();
+    updateBar();
+  };
+
+  function buildMessage(s) {
+    return `¡Hola ${s.comprador}! 🎓✨\n\nMuchas gracias por tu compra. Con tu apoyo me ayudas muchísimo a completar los estudios de mi carrera.\n\n🎟️ *Tus 5 números son:* ${s.numeros.join(" - ")}\n📅 *Fecha del sorteo:* 23 de enero de 2027\n🎱 *Juega con:* Lotería de Boyacá (los 3 primeros números)\n\nTe lo agradezco de todo corazón. ¡Que tengas mucha suerte! 🍀🙌`;
+  }
+
+  window.renderSales = function () {
+    const q = document.getElementById("search-sale").value.trim().toLowerCase();
+    const filtered = sales.filter((s) =>
+      !q ||
+      s.comprador.toLowerCase().includes(q) ||
+      s.telefono.includes(q) ||
+      s.vendedor.toLowerCase().includes(q) ||
+      (s.numeros || []).some((n) => n.includes(q))
+    );
+
+    document.getElementById("sales-list").innerHTML = filtered.map((s) => {
+      const msg = encodeURIComponent(buildMessage(s));
+      const phoneClean = s.telefono.replace(/\D/g, "");
+      const waLink = `https://wa.me/57${phoneClean}?text=${msg}`;
+      return `
+        <div class="sale-card">
+          <div class="sale-header">
+            <div>
+              <strong>${s.comprador}</strong><br/>
+              <small>📞 ${s.telefono} | 👤 Vendedor: ${s.vendedor}</small>
+            </div>
+            <button class="btn-danger" onclick="deleteSale('${s.id}', '${s.comprador}')">Anular</button>
+          </div>
+          <div class="badges">${s.numeros.map(n => `<span class="badge">${n}</span>`).join("")}</div>
+          <div class="actions">
+            <a href="${waLink}" target="_blank" style="text-decoration:none;">
+              <button class="btn-wa">💬 Enviar WhatsApp</button>
+            </a>
+            <button class="btn-img" onclick="generateCard('${s.id}')">🖼️ Tarjeta / Imagen</button>
+          </div>
+        </div>
+      `;
+    }).join("") || "<p>No hay ventas registradas aún.</p>";
+  };
+
+  window.generateCard = function (id) {
+    const s = sales.find((item) => item.id === id);
+    if (!s) return;
+
+    const canvas = document.getElementById("ticket-canvas");
+    const ctx = canvas.getContext("2d");
+    const W = canvas.width;
+    const H = canvas.height;
+
+    // Fondo limpio azul muy claro
+    ctx.fillStyle = "#f8fafc";
+    ctx.fillRect(0, 0, W, H);
+
+    // Marco azul universitario y dorado
+    ctx.strokeStyle = "#1e3a8a";
+    ctx.lineWidth = 10;
+    ctx.strokeRect(32, 32, W - 64, H - 64);
+    ctx.strokeStyle = "#d97706";
+    ctx.lineWidth = 2;
+    ctx.strokeRect(50, 50, W - 100, H - 100);
+
+    // Encabezado
+    ctx.fillStyle = "#1e3a8a";
+    ctx.font = "600 28px system-ui, sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText("COMPROBANTE OFICIAL DE RIFA", W / 2, 125);
+
+    ctx.fillStyle = "#0f172a";
+    ctx.font = "bold 56px Georgia, serif";
+    ctx.fillText("🎓 Rifa Pro-Estudios", W / 2, 205);
+
+    ctx.fillStyle = "#d97706";
+    ctx.fillRect(W / 2 - 120, 238, 240, 4);
+
+    // Nombre del comprador
+    ctx.fillStyle = "#475569";
+    ctx.font = "600 25px system-ui, sans-serif";
+    ctx.fillText("PARA:", W / 2, 310);
+
+    ctx.fillStyle = "#0f172a";
+    ctx.font = "bold 46px Georgia, serif";
+    ctx.fillText(s.comprador, W / 2, 368);
+
+    // Título números
+    ctx.fillStyle = "#475569";
+    ctx.font = "600 25px system-ui, sans-serif";
+    ctx.fillText("TUS 5 NÚMEROS DE LA SUERTE", W / 2, 445);
+
+    // 5 cajas con los números
+    const nums = s.numeros || [];
+    const boxW = 130;
+    const gap = 18;
+    const totalW = nums.length * boxW + (nums.length - 1) * gap;
+    let startX = (W - totalW) / 2;
+
+    nums.forEach((n) => {
+      ctx.fillStyle = "#1e3a8a";
+      ctx.beginPath();
+      ctx.roundRect(startX, 478, boxW, 95, 14);
+      ctx.fill();
+
+      ctx.fillStyle = "#ffffff";
+      ctx.font = "bold 44px system-ui, sans-serif";
+      ctx.fillText(n, startX + boxW / 2, 541);
+      startX += boxW + gap;
+    });
+
+    // Recuadro datos del sorteo
+    ctx.fillStyle = "#eff6ff";
+    ctx.strokeStyle = "#bfdbfe";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.roundRect(95, 610, W - 190, 105, 14);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = "#1e3a8a";
+    ctx.font = "bold 27px system-ui, sans-serif";
+    ctx.fillText("📅 Juega el 23 de enero de 2027", W / 2, 654);
+
+    ctx.fillStyle = "#334155";
+    ctx.font = "600 24px system-ui, sans-serif";
+    ctx.fillText("Lotería de Boyacá (con los 3 primeros números)", W / 2, 694);
+
+    // Carta de agradecimiento
+    ctx.fillStyle = "#334155";
+    ctx.font = "italic 30px Georgia, serif";
+    const lines = [
+      "Muchas gracias por tu compra.",
+      "Con tu apoyo me ayudas muchísimo a",
+      "completar los estudios de mi carrera.",
+      "",
+      "Te lo agradezco de todo corazón.",
+      "¡Que tengas mucha suerte!"
+    ];
+    let y = 785;
+    lines.forEach((line) => {
+      ctx.fillText(line, W / 2, y);
+      y += 44;
+    });
+
+    // Pie de página
+    ctx.fillStyle = "#64748b";
+    ctx.font = "500 22px system-ui, sans-serif";
+    ctx.fillText(`Vendedor: ${s.vendedor}`, W / 2, 1075);
+
+    currentCardFilename = `boleta-${s.comprador.replace(/\s+/g, "-").toLowerCase()}.png`;
+    currentCardText = buildMessage(s);
+
+    canvas.toBlob((blob) => {
+      currentCardBlob = blob;
+      document.getElementById("card-preview").src = URL.createObjectURL(blob);
+      document.getElementById("btn-share-card").style.display = navigator.share ? "inline-block" : "none";
+      document.getElementById("card-modal").classList.add("show");
+    }, "image/png");
+  };
+
+  window.closeCardModal = function () {
+    document.getElementById("card-modal").classList.remove("show");
+  };
+
+  window.downloadCard = function () {
+    if (!currentCardBlob) return;
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(currentCardBlob);
+    a.download = currentCardFilename;
+    a.click();
+  };
+
+  window.shareCard = async function () {
+    if (!currentCardBlob || !navigator.share) return downloadCard();
+    const file = new File([currentCardBlob], currentCardFilename, { type: "image/png" });
+    try {
+      await navigator.share({ files: [file], title: "Rifa Pro-Estudios", text: currentCardText });
+    } catch (e) {
+      downloadCard();
+    }
+  };
+
+  window.deleteSale = async function (id, name) {
+    if (confirm(`¿Anular la venta de ${name} y devolver sus 5 números a disponibles?`)) {
+      await deleteDoc(doc(db, "ventas", id));
+    }
+  };
+
+  window.switchTab = function (tab) {
+    document.getElementById("view-disp").classList.toggle("hidden", tab !== "disp");
+    document.getElementById("view-vend").classList.toggle("hidden", tab !== "vend");
+    document.getElementById("tab-disp").classList.toggle("active", tab === "disp");
+    document.getElementById("tab-vend").classList.toggle("active", tab === "vend");
+  };
+</script>
+</body>
+</html>
