@@ -28,9 +28,11 @@
     .btn-danger { background: #ef4444; color: white; font-size: 0.8rem; padding: 6px 10px; }
     .alert { padding: 10px; border-radius: 8px; margin-bottom: 12px; font-size: 0.9rem; display: none; }
     .alert-sold { background: #fee2e2; color: #991b1b; display: block; }
+    .alert-blocked { background: #e2e8f0; color: #475569; display: block; }
     .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(58px, 1fr)); gap: 6px; }
     .num { background: white; border: 1px solid #cbd5e1; border-radius: 8px; padding: 10px 0; text-align: center; font-weight: 600; cursor: pointer; user-select: none; }
     .num.selected { background: var(--primary); color: white; border-color: var(--primary); }
+    .num.blocked { background: #e2e8f0; color: #94a3b8; border-color: #cbd5e1; cursor: not-allowed; opacity: 0.75; }
     .floating-bar { position: fixed; bottom: 0; left: 0; right: 0; background: #0f172a; color: white; padding: 12px 16px; display: none; justify-content: space-between; align-items: center; z-index: 20; }
     .floating-bar.show { display: flex; }
     .sale-card { background: white; padding: 14px; border-radius: 10px; margin-bottom: 10px; box-shadow: 0 1px 3px rgba(0,0,0,0.08); border: 1px solid #e2e8f0; }
@@ -136,6 +138,9 @@
     appId: "1:21304362441:web:2442716b19da1a160c5418"
   };
 
+  // ⬇️ Cambia a false cuando quieras desbloquear los números 600 al 699 ⬇️
+  const BLOQUEAR_600 = true;
+
   const app = initializeApp(firebaseConfig);
   const db = getFirestore(app);
   const salesRef = collection(db, "ventas");
@@ -149,6 +154,11 @@
   let currentCardFilename = "boleta-estudios.png";
   let currentCardText = "";
 
+  function isBlocked(n) {
+    const num = Number(n);
+    return BLOQUEAR_600 && num >= 600 && num <= 699;
+  }
+
   onSnapshot(salesRef, (snapshot) => {
     sales = [];
     soldMap = {};
@@ -157,7 +167,7 @@
       sales.push(data);
       (data.numeros || []).forEach((n) => { soldMap[n] = data; });
     });
-    selected.forEach((n) => { if (soldMap[n]) selected.delete(n); });
+    selected.forEach((n) => { if (soldMap[n] || isBlocked(n)) selected.delete(n); });
     updateStats();
     renderAvailable();
     renderSales();
@@ -166,11 +176,13 @@
 
   function updateStats() {
     const soldCount = Object.keys(soldMap).length;
-    const availCount = 1000 - soldCount;
+    const blockedCount = ALL_NUMS.filter((n) => !soldMap[n] && isBlocked(n)).length;
+    const availCount = 1000 - soldCount - blockedCount;
     const packsSold = sales.reduce((acc, s) => acc + (s.paquetes || 1), 0);
     const packsLeft = Math.floor(availCount / PACK_SIZE);
+    const blockedText = blockedCount > 0 ? ` · <strong>${blockedCount}</strong> bloqueadas` : "";
     document.getElementById("stats").innerHTML =
-      `🎟️ Boletas: <strong>${availCount}</strong> disponibles · <strong>${soldCount}</strong> vendidas<br>` +
+      `🎟️ Boletas: <strong>${availCount}</strong> disponibles · <strong>${soldCount}</strong> vendidas${blockedText}<br>` +
       `📦 Paquetes: <strong>${packsSold}</strong> vendidos · <strong>${packsLeft}</strong> restantes`;
   }
 
@@ -184,16 +196,22 @@
     if (q.length === 3 && soldMap[q]) {
       alertBox.className = "alert alert-sold";
       alertBox.textContent = `El número ${q} ya fue vendido a ${soldMap[q].comprador} (Vendedor: ${soldMap[q].vendedor}).`;
+    } else if (q.length === 3 && isBlocked(q)) {
+      alertBox.className = "alert alert-blocked";
+      alertBox.textContent = `El número ${q} está bloqueado temporalmente y no se puede vender aún.`;
     }
 
-    const available = ALL_NUMS.filter((n) => !soldMap[n] && (!q || n.includes(q)));
-    grid.innerHTML = available.map((n) => `
-      <div class="num ${selected.has(n) ? "selected" : ""}" onclick="toggleNum('${n}')">${n}</div>
-    `).join("");
+    const visible = ALL_NUMS.filter((n) => !soldMap[n] && (!q || n.includes(q)));
+    grid.innerHTML = visible.map((n) => {
+      const blocked = isBlocked(n);
+      const cls = blocked ? "blocked" : (selected.has(n) ? "selected" : "");
+      const handler = blocked ? "" : `onclick="toggleNum('${n}')"`;
+      return `<div class="num ${cls}" ${handler}>${n}</div>`;
+    }).join("");
   };
 
   window.exportAvailableCSV = function () {
-    const available = ALL_NUMS.filter((n) => !soldMap[n]);
+    const available = ALL_NUMS.filter((n) => !soldMap[n] && !isBlocked(n));
     if (available.length === 0) return alert("No quedan boletas disponibles para exportar.");
 
     const csvContent = "\uFEFFBoletas Disponibles\n" + available.map((n) => `="${n}"`).join("\n");
@@ -205,6 +223,7 @@
   };
 
   window.toggleNum = function (n) {
+    if (isBlocked(n)) return;
     if (selected.has(n)) {
       selected.delete(n);
     } else {
@@ -217,7 +236,7 @@
 
   window.pickRandom3 = function () {
     selected.clear();
-    const available = ALL_NUMS.filter((n) => !soldMap[n]);
+    const available = ALL_NUMS.filter((n) => !soldMap[n] && !isBlocked(n));
     if (available.length < PACK_SIZE) return alert(`Quedan menos de ${PACK_SIZE} boletas disponibles.`);
     for (let i = 0; i < PACK_SIZE; i++) {
       const idx = Math.floor(Math.random() * available.length);
@@ -260,6 +279,7 @@
     const numeros = Array.from(selected).sort();
 
     if (!comprador || !telefono || !vendedor) return alert("Completa todos los campos.");
+    if (numeros.some((n) => isBlocked(n))) return alert("Uno de esos números está bloqueado.");
     if (numeros.some((n) => soldMap[n])) return alert("Uno de esos números acaba de ser vendido por otro vendedor.");
 
     document.getElementById("btn-save").disabled = true;
