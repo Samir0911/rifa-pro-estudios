@@ -26,6 +26,11 @@
     .btn-paid { background: #16a34a; color: white; }
     .btn-owe { background: #d97706; color: white; }
     .btn-danger { background: #ef4444; color: white; font-size: 0.8rem; padding: 6px 10px; }
+    .filter-bar { display: flex; gap: 8px; margin-bottom: 14px; flex-wrap: wrap; }
+    .filter-btn { flex: 1; min-width: 110px; padding: 9px 10px; border-radius: 8px; border: 1px solid #cbd5e1; background: white; color: #334155; font-size: 0.85rem; font-weight: 600; cursor: pointer; text-align: center; }
+    .filter-btn.active { background: var(--primary); color: white; border-color: var(--primary); }
+    .filter-btn.paid.active { background: #16a34a; border-color: #16a34a; }
+    .filter-btn.owe.active { background: #d97706; border-color: #d97706; }
     .alert { padding: 10px; border-radius: 8px; margin-bottom: 12px; font-size: 0.9rem; display: none; }
     .alert-sold { background: #fee2e2; color: #991b1b; display: block; }
     .alert-blocked { background: #e2e8f0; color: #475569; display: block; }
@@ -75,7 +80,12 @@
 <!-- PESTAÑA VENDIDAS -->
 <div class="container hidden" id="view-vend">
   <div class="controls">
-    <input type="text" id="search-sale" placeholder="Buscar comprador, número, 'pagó' o 'debe'..." oninput="renderSales()" />
+    <input type="text" id="search-sale" placeholder="Buscar comprador, teléfono, vendedor o número..." oninput="renderSales()" />
+  </div>
+  <div class="filter-bar">
+    <button class="filter-btn active" id="flt-all" onclick="setPaymentFilter('all')">Todas</button>
+    <button class="filter-btn paid" id="flt-paid" onclick="setPaymentFilter('paid')">✅ Pagadas</button>
+    <button class="filter-btn owe" id="flt-owe" onclick="setPaymentFilter('owe')">⏳ Deben</button>
   </div>
   <div id="sales-list"></div>
 </div>
@@ -150,6 +160,7 @@
   let sales = [];
   let soldMap = {};
   let selected = new Set();
+  let paymentFilter = "all";
   let currentCardBlob = null;
   let currentCardFilename = "boleta-estudios.png";
   let currentCardText = "";
@@ -300,14 +311,45 @@
     await updateDoc(doc(db, "ventas", s.id), { pagado: !s.pagado });
   };
 
+  window.setPaymentFilter = function (filter) {
+    paymentFilter = filter;
+    document.getElementById("flt-all").classList.toggle("active", filter === "all");
+    document.getElementById("flt-paid").classList.toggle("active", filter === "paid");
+    document.getElementById("flt-owe").classList.toggle("active", filter === "owe");
+    renderSales();
+  };
+
   function buildMessage(s) {
     const cant = (s.numeros || []).length;
     return `¡Hola ${s.comprador}! 🎓✨\n\nMuchas gracias por tu compra. Con tu apoyo me ayudas muchísimo a completar los estudios de mi carrera.\n\n🎟️ *Tus ${cant} números son:* ${s.numeros.join(" - ")}\n📅 *Fecha del sorteo:* Sábado 6 de febrero de 2027\n🎱 *Juega con:* Lotería de Boyacá (los últimos 3 números)\n\nTe lo agradezco de todo corazón. ¡Que tengas mucha suerte! 🍀🙌`;
   }
 
   window.renderSales = function () {
+    // Actualizar contadores de pagadas vs deben
+    let paidBoletas = 0, paidPacks = 0, oweBoletas = 0, owePacks = 0;
+    sales.forEach((s) => {
+      const nCount = (s.numeros || []).length;
+      const pCount = s.paquetes || 1;
+      if (s.pagado) {
+        paidBoletas += nCount;
+        paidPacks += pCount;
+      } else {
+        oweBoletas += nCount;
+        owePacks += pCount;
+      }
+    });
+    const totalBoletas = paidBoletas + oweBoletas;
+    const totalPacks = paidPacks + owePacks;
+
+    document.getElementById("flt-all").textContent = `Todas: ${totalBoletas} bol. (${totalPacks})`;
+    document.getElementById("flt-paid").textContent = `✅ Pagadas: ${paidBoletas} bol. (${paidPacks})`;
+    document.getElementById("flt-owe").textContent = `⏳ Deben: ${oweBoletas} bol. (${owePacks})`;
+
     const q = document.getElementById("search-sale").value.trim().toLowerCase();
     const filtered = sales.filter((s) => {
+      if (paymentFilter === "paid" && !s.pagado) return false;
+      if (paymentFilter === "owe" && s.pagado) return false;
+
       const estadoTexto = s.pagado ? "pago pagó pagado" : "debe pendiente";
       return !q ||
         s.comprador.toLowerCase().includes(q) ||
@@ -345,7 +387,7 @@
           </div>
         </div>
       `;
-    }).join("") || "<p>No hay ventas registradas aún.</p>";
+    }).join("") || "<p>No hay ventas en esta categoría.</p>";
   };
 
   window.generateCard = function (id) {
