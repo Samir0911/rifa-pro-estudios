@@ -23,6 +23,7 @@
     .btn-excel { background: #15803d; color: white; }
     .btn-wa { background: #25d366; color: white; }
     .btn-img { background: #0f172a; color: white; }
+    .btn-edit { background: #0284c7; color: white; }
     .btn-paid { background: #16a34a; color: white; }
     .btn-owe { background: #d97706; color: white; }
     .btn-danger { background: #ef4444; color: white; font-size: 0.8rem; padding: 6px 10px; }
@@ -120,6 +121,20 @@
   </div>
 </div>
 
+<!-- MODAL EDITAR VENTA -->
+<div class="modal" id="edit-modal">
+  <div class="modal-content">
+    <h3 style="margin:0;">Editar Datos del Comprador</h3>
+    <div class="badges" id="edit-nums"></div>
+    <input type="text" id="edit-buyer-name" placeholder="Nombre del comprador *" />
+    <input type="tel" id="edit-buyer-phone" placeholder="WhatsApp / Teléfono (ej. 3001234567) *" />
+    <div style="display:flex; gap:8px; justify-content:flex-end; margin-top:6px;">
+      <button class="btn-secondary" onclick="closeEditModal()">Cancelar</button>
+      <button class="btn-primary" id="btn-save-edit" onclick="saveEdit()">Guardar Cambios</button>
+    </div>
+  </div>
+</div>
+
 <!-- MODAL TARJETA IMAGEN -->
 <div class="modal" id="card-modal">
   <div class="modal-content">
@@ -161,6 +176,7 @@
   let soldMap = {};
   let selected = new Set();
   let paymentFilter = "all";
+  let editingSaleId = null;
   let currentCardBlob = null;
   let currentCardFilename = "boleta-estudios.png";
   let currentCardText = "";
@@ -305,6 +321,34 @@
     updateBar();
   };
 
+  window.openEditModal = function (id) {
+    const s = sales.find((item) => item.id === id);
+    if (!s) return;
+    editingSaleId = id;
+    document.getElementById("edit-nums").innerHTML = (s.numeros || []).map(n => `<span class="badge">${n}</span>`).join("");
+    document.getElementById("edit-buyer-name").value = s.comprador || "";
+    document.getElementById("edit-buyer-phone").value = s.telefono || "";
+    document.getElementById("edit-modal").classList.add("show");
+  };
+
+  window.closeEditModal = function () {
+    editingSaleId = null;
+    document.getElementById("edit-modal").classList.remove("show");
+  };
+
+  window.saveEdit = async function () {
+    if (!editingSaleId) return;
+    const comprador = document.getElementById("edit-buyer-name").value.trim();
+    const telefono = document.getElementById("edit-buyer-phone").value.trim();
+
+    if (!comprador || !telefono) return alert("Completa el nombre y el número de celular.");
+
+    document.getElementById("btn-save-edit").disabled = true;
+    await updateDoc(doc(db, "ventas", editingSaleId), { comprador, telefono });
+    document.getElementById("btn-save-edit").disabled = false;
+    closeEditModal();
+  };
+
   window.togglePayment = async function (id) {
     const s = sales.find((item) => item.id === id);
     if (!s) return;
@@ -325,7 +369,6 @@
   }
 
   window.renderSales = function () {
-    // Actualizar contadores de pagadas vs deben
     let paidBoletas = 0, paidPacks = 0, oweBoletas = 0, owePacks = 0;
     sales.forEach((s) => {
       const nCount = (s.numeros || []).length;
@@ -373,13 +416,14 @@
               <strong>${s.comprador}</strong>${estadoTag}<br/>
               <small>📞 ${s.telefono} | 👤 Vendedor: ${s.vendedor}</small>
             </div>
-            <button class="btn-danger" onclick="deleteSale('${s.id}', '${s.comprador}')">Anular</button>
+            <button class="btn-danger" onclick="deleteSale('${s.id}')">Anular</button>
           </div>
           <div class="badges">${s.numeros.map(n => `<span class="badge">${n}</span>`).join("")}</div>
           <div class="actions">
             <button class="${s.pagado ? "btn-paid" : "btn-owe"}" onclick="togglePayment('${s.id}')">
               ${s.pagado ? "✅ Pagó" : "⏳ Debe"}
             </button>
+            <button class="btn-edit" onclick="openEditModal('${s.id}')">✏️ Editar</button>
             <a href="${waLink}" target="_blank" style="text-decoration:none;">
               <button class="btn-wa">💬 WhatsApp</button>
             </a>
@@ -528,8 +572,10 @@
     }
   };
 
-  window.deleteSale = async function (id, name) {
-    if (confirm(`¿Anular la venta de ${name} y devolver sus números a disponibles?`)) {
+  window.deleteSale = async function (id) {
+    const s = sales.find((item) => item.id === id);
+    if (!s) return;
+    if (confirm(`¿Anular la venta de ${s.comprador} y devolver sus números a disponibles?`)) {
       await deleteDoc(doc(db, "ventas", id));
     }
   };
